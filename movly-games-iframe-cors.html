@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Movlygames</title>
+<style>html,body{margin:0;height:100%;background:#121212;overflow:hidden}</style>
+</head>
+<body>
+<iframe id="game"
+  style="position:fixed;inset:0;width:100%;height:100%;border:0"
+  allow="fullscreen; autoplay; gamepad"
+  allowfullscreen
+  title="Movlygames"></iframe>
+<script>
+const TARGET = "https://bruhdiggerr-cmyk.github.io/MOVLYGAMES/";
+const PROXIES = [
+  u => u,
+  u => "https://corsproxy.io/?" + encodeURIComponent(u),
+  u => "https://api.allorigins.win/raw?url=" + encodeURIComponent(u)
+];
+
+function hook() {
+  const T = window.top;
+  const toDoc = u => {
+    try {
+      const x = new URL(u, document.baseURI);
+      if (!/^https?:$/.test(x.protocol)) return null;
+      x.protocol = "https:";
+      if (/\.html?$/i.test(x.pathname) || x.pathname.endsWith("/")) return x.href;
+    } catch (e) {}
+    return null;
+  };
+  document.addEventListener("click", e => {
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!a) return;
+    const u = toDoc(a.getAttribute("href"));
+    if (!u) return;
+    e.preventDefault();
+    T.__loadInto(window.frameElement, u);
+  }, true);
+  window.open = u => {
+    const d = u && toDoc(u);
+    if (d) T.__loadInto(window.frameElement, d);
+    return null;
+  };
+  const fix = f => {
+    if (f.dataset.px || f.hasAttribute("srcdoc")) return;
+    const u = toDoc(f.getAttribute("src") || "");
+    if (!u) return;
+    f.dataset.px = "1";
+    f.removeAttribute("src");
+    T.__loadInto(f, u);
+  };
+  new MutationObserver(ms => ms.forEach(m => {
+    if (m.type === "attributes") fix(m.target);
+    m.addedNodes && m.addedNodes.forEach(n => {
+      if (n.tagName === "IFRAME") fix(n);
+      n.querySelectorAll && n.querySelectorAll("iframe").forEach(fix);
+    });
+  })).observe(document, {subtree:true, childList:true, attributes:true, attributeFilter:["src"]});
+  document.querySelectorAll("iframe").forEach(fix);
+}
+
+const https = u => u.replace(/^http:\/\//i, "https://");
+
+async function getHTML(url) {
+  url = https(url);
+  for (const p of PROXIES) {
+    try {
+      const r = await fetch(p(url));
+      if (!r.ok) continue;
+      let html = (await r.text());
+      const inject = `<meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests"><base href="${url}"><script>(${hook})()<\/script>`;
+      return /<head[^>]*>/i.test(html)
+        ? html.replace(/<head([^>]*)>/i, `<head$1>${inject}`)
+        : inject + html;
+    } catch (e) {}
+  }
+  return "<p style='color:#fff;font:16px sans-serif;padding:1em'>Failed to load " + url + "</p>";
+}
+
+window.__loadInto = async (frame, url, force) => {
+  url = https(url);
+  if (!force) {
+    try {
+      const r = await fetch(url);
+      if (/text\/html/i.test(r.headers.get("content-type") || "")) {
+        frame.removeAttribute("srcdoc");
+        frame.src = url;
+        return;
+      }
+    } catch (e) {}
+  }
+  frame.srcdoc = await getHTML(url);
+};
+__loadInto(document.getElementById("game"), TARGET, true);
+</script>
+</body>
+</html>
